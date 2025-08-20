@@ -4,14 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/gruntwork-io/terratest/modules/aws"
 	"github.com/gruntwork-io/terratest/modules/random"
 	"github.com/gruntwork-io/terratest/modules/retry"
 	"github.com/gruntwork-io/terratest/modules/testing"
@@ -198,39 +196,9 @@ func FindNodeHostnameE(t testing.TestingT, node corev1.Node) (string, error) {
 		return "", err
 	}
 	switch nodeIDUri.Scheme {
-	case "aws":
-		return findAwsNodeHostnameE(t, node, nodeIDUri)
 	default:
 		return findDefaultNodeHostnameE(node)
 	}
-}
-
-// findAwsNodeHostname will return the public ip of the node, assuming the node is an AWS EC2 instance.
-// If the instance does not have a public IP, will return the internal hostname as recorded on the Kubernetes node
-// object.
-func findAwsNodeHostnameE(t testing.TestingT, node corev1.Node, awsIDUri *url.URL) (string, error) {
-	// Path is /AVAILABILITY_ZONE/INSTANCE_ID
-	parts := strings.Split(awsIDUri.Path, "/")
-	if len(parts) != 3 {
-		return "", NewMalformedNodeIDError(&node)
-	}
-	instanceID := parts[2]
-	availabilityZone := parts[1]
-	// Availability Zone name is known to be region code + 1 letter
-	// https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html
-	region := availabilityZone[:len(availabilityZone)-1]
-
-	ipMap, err := aws.GetPublicIpsOfEc2InstancesE(t, []string{instanceID}, region)
-	if err != nil {
-		return "", err
-	}
-
-	publicIP, containsIP := ipMap[instanceID]
-	if !containsIP || publicIP == "" {
-		// return default hostname
-		return findDefaultNodeHostnameE(node)
-	}
-	return publicIP, nil
 }
 
 // findDefaultNodeHostname returns the hostname recorded on the Kubernetes node object.
